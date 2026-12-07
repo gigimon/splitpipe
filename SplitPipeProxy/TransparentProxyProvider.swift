@@ -212,6 +212,7 @@ final class TransparentProxyProvider: NETransparentProxyProvider, NEAppProxyUDPF
         let data = (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration?["config"] as? Data
         if let data, let saved = try? JSONDecoder().decode(ProviderConfig.self, from: data), !saved.rulesUnreadable {
             config = saved
+            stats.setPersists(config.saveStats)
             return
         }
         if let url = lastGoodConfigURL, let saved = try? JSONDecoder().decode(ProviderConfig.self, from: Data(contentsOf: url)),
@@ -221,6 +222,7 @@ final class TransparentProxyProvider: NETransparentProxyProvider, NEAppProxyUDPF
         } else {
             configProblem = data == nil ? "no configuration" : "configuration unreadable, no last good copy"
         }
+        stats.setPersists(config.saveStats)
         logger.error("\(self.configProblem ?? "", privacy: .public)")
     }
 
@@ -686,6 +688,7 @@ final class TransparentProxyProvider: NETransparentProxyProvider, NEAppProxyUDPF
             config = newConfig
             configProblem = nil
             lock.unlock()
+            stats.setPersists(newConfig.saveStats)
             // Подсети списков, которых больше нет в правилах, не нужны.
             storeLists([], keep: Set(newConfig.lists.map(\.id)))
             if let url = lastGoodConfigURL, let data = try? JSONEncoder().encode(newConfig) {

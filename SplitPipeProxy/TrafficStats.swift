@@ -1,8 +1,11 @@
 import Foundation
+import os
+
+private let statsLogger = Logger(subsystem: Config.logSubsystem, category: "stats")
 
 /// Статистика трафика по приложениям и маршрутам. Считает расширение — она копится и при закрытом приложении.
 /// Пятиминутные интервалы хранятся 2 часа (вид «Час»), часовые — 30 дней; на диск (контейнер расширения) пишется
-/// раз в минуту и при остановке прокси.
+/// раз в минуту и при остановке прокси, если в настройках не выключено сохранение.
 final class TrafficStats: @unchecked Sendable {
     private struct Key: Hashable {
         var bucket: Int64
@@ -11,27 +14,54 @@ final class TrafficStats: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    /// Запись и удаление файла — по очереди: выключение сохранения не должно пересечься с идущей записью.
+    private let fileLock = NSLock()
     private var fine: [Key: StatRow] = [:]
     private var hourly: [Key: StatRow] = [:]
     private var dirty = false
+    /// Писать на диск. Выключено — статистика остаётся в памяти до перезапуска расширения.
+    private var persists = true
     private let fineStep: Int64 = 300
     private let hourStep: Int64 = 3600
     private let fineKeep: Int64 = 2 * 3600
     private let hourlyKeep: Int64 = 30 * 86400
 
-    private let url: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
-        .appendingPathComponent("stats.json")
+    private let url: URL?
+
+    nonisolated static var defaultURL: URL? {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+            .appendingPathComponent("stats.json")
+    }
 
     private struct Saved: Codable {
         var fine: [StatRow]
         var hourly: [StatRow]
     }
 
-    init() {
+    /// `url` — для тестов; nil — не хранить на диске. `persists` — из настроек, до первого `setPersists`.
+    init(url: URL? = TrafficStats.defaultURL, persists: Bool = true) {
+        self.url = url
+        self.persists = persists
         guard let url, let data = try? Data(contentsOf: url),
               let saved = try? JSONDecoder().decode(Saved.self, from: data) else { return }
         fine = Dictionary(saved.fine.map { (Key(bucket: $0.bucket, app: $0.app, route: $0.route), $0) }, uniquingKeysWith: { a, _ in a })
         hourly = Dictionary(saved.hourly.map { (Key(bucket: $0.bucket, app: $0.app, route: $0.route), $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Включить или выключить запись на диск. При выключении уже записанный файл удаляется; накопленное остаётся
+    /// в памяти, пока работает расширение.
+    func setPersists(_ value: Bool) {
+        lock.lock()
+        let changed = persists != value
+        persists = value
+        if changed { dirty = true }
+        lock.unlock()
+        if value {
+            if changed { save() }
+        } else {
+            // Выключено и раньше — тоже: файл мог остаться от прошлой версии или неудачной записи.
+            deleteSaved()
+        }
     }
 
     func add(app: String, route: String, down: Int64 = 0, up: Int64 = 0, flows: Int = 0, blocked: Int = 0) {
@@ -83,11 +113,12 @@ final class TrafficStats: @unchecked Sendable {
         fine.removeAll()
         hourly.removeAll()
         dirty = true
+        let toDisk = persists
         lock.unlock()
-        save()
+        if toDisk { save() } else { deleteSaved() }
     }
 
-    /// Отбрасывает старое и пишет на диск, если что-то поменялось.
+    /// Отбрасывает старое и пишет на диск, если что-то поменялось и запись не выключена.
     func save() {
         let now = Int64(Date().timeIntervalSince1970)
         lock.lock()
@@ -95,14 +126,28 @@ final class TrafficStats: @unchecked Sendable {
         fine = fine.filter { now - $0.key.bucket < fineKeep }
         hourly = hourly.filter { now - $0.key.bucket < hourlyKeep }
         let saved = Saved(fine: Array(fine.values), hourly: Array(hourly.values))
+        let toDisk = persists
         dirty = false
         lock.unlock()
-        guard let url else { return }
+        guard toDisk, let url else { return }
+
+        fileLock.lock(); defer { fileLock.unlock() }
+        // Сохранение могли выключить, пока собирали снимок.
+        lock.lock()
+        let stillPersists = persists
+        lock.unlock()
+        guard stillPersists else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         do {
             try JSONEncoder().encode(saved).write(to: url, options: .atomic)
         } catch {
-            logger.error("stats save failed: \(error.localizedDescription, privacy: .public)")
+            statsLogger.error("stats save failed: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    private func deleteSaved() {
+        guard let url else { return }
+        fileLock.lock(); defer { fileLock.unlock() }
+        try? FileManager.default.removeItem(at: url)
     }
 }

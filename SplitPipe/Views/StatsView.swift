@@ -49,12 +49,18 @@ struct StatsView: View {
                         ForEach(data.apps, id: \.id) { AppStatRow(item: $0, data: data) }
                     }
                 }
-                Text("Считает расширение: учитываются соединения, которые идут через SplitPipe. «По умолчанию» — по фактическому маршруту. Хранится 30 дней; сбросить — в Настройках → Дополнительно.")
+                Text(footnote)
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(18)
         }
+    }
+
+    private var footnote: String {
+        model.settings.saveStats
+            ? String(localized: "Считает расширение: учитываются соединения, которые идут через SplitPipe. «По умолчанию» — по фактическому маршруту. Хранится 30 дней; сбросить — в Настройках → Дополнительно.")
+            : String(localized: "Считает расширение: учитываются соединения, которые идут через SplitPipe. «По умолчанию» — по фактическому маршруту. Не сохраняется на диск и пропадёт при перезапуске SplitPipe; сбросить — в Настройках → Дополнительно.")
     }
 
     private func tiles(_ d: StatsSummary) -> some View {

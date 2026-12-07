@@ -9389,6 +9389,70 @@
     },
     "↓ / ↑": {
       "shouldTranslate": false
+    },
+    "Сохранять статистику на диск": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save statistics to disk"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранять статистику на диск"
+          }
+        }
+      }
+    },
+    "Только в памяти, до перезапуска SplitPipe": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In memory only, until SplitPipe restarts"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Только в памяти, до перезапуска SplitPipe"
+          }
+        }
+      }
+    },
+    "Считает расширение: учитываются соединения, которые идут через SplitPipe. «По умолчанию» — по фактическому маршруту. Не сохраняется на диск и пропадёт при перезапуске SplitPipe; сбросить — в Настройках → Дополнительно.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Counted by the extension for connections that go through SplitPipe. Default traffic is attributed to the route it actually took. Not saved to disk and lost when SplitPipe restarts; reset it in Settings → Advanced."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Считает расширение: учитываются соединения, которые идут через SplitPipe. «По умолчанию» — по фактическому маршруту. Не сохраняется на диск и пропадёт при перезапуске SplitPipe; сбросить — в Настройках → Дополнительно."
+          }
+        }
+      }
+    },
+    "Файл в контейнере расширения переписывается каждую минуту и занимает место. Если выключено, он удаляется, а статистика живёт в памяти до перезапуска SplitPipe.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The file in the extension container is rewritten every minute and takes space. When off, it is deleted and statistics live in memory until SplitPipe restarts."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Файл в контейнере расширения переписывается каждую минуту и занимает место. Если выключено, он удаляется, а статистика живёт в памяти до перезапуска SplitPipe."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

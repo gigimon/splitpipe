@@ -679,6 +679,7 @@ final class AppModel: ObservableObject {
         config.lanViaSystem = settings.lanViaSystem
         config.rejectIPv6 = settings.rejectIPv6
         config.blockQUIC = settings.blockQUIC
+        config.saveStats = settings.saveStats
         config.lists = ipListRules
         return config
     }

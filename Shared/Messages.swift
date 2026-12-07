@@ -50,6 +50,9 @@ struct ProviderConfig: Codable, Hashable {
     var rejectIPv6 = false
     /// Блокировать UDP 443 (QUIC) у приложений, привязанных к интерфейсу: браузер переходит на TCP.
     var blockQUIC = false
+    /// Писать статистику трафика на диск. Выключено — она копится только в памяти и пропадает при перезапуске
+    /// расширения (а с ним и SplitPipe).
+    var saveStats = true
     /// Правила списков IP-подсетей по порядку: для приложений без своего правила (`IPLists.swift`).
     var lists: [IPListRule] = []
     /// Правила в сохранённой конфигурации есть, но не прочитались: работать «без правил» нельзя — правила
@@ -84,6 +87,7 @@ struct ProviderConfig: Codable, Hashable {
         lanViaSystem = try c.decodeIfPresent(Bool.self, forKey: .lanViaSystem) ?? true
         rejectIPv6 = try c.decodeIfPresent(Bool.self, forKey: .rejectIPv6) ?? false
         blockQUIC = try c.decodeIfPresent(Bool.self, forKey: .blockQUIC) ?? false
+        saveStats = try c.decodeIfPresent(Bool.self, forKey: .saveStats) ?? true
         lists = (try? c.decodeIfPresent([IPListRule].self, forKey: .lists)) ?? []
     }
 

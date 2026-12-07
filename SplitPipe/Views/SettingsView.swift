@@ -350,11 +350,16 @@ private struct AdvancedSettings: View {
                 }
             }
             Section {
+                Toggle(isOn: $model.settings.saveStats) {
+                    Text("Сохранять статистику на диск")
+                    Text("Файл в контейнере расширения переписывается каждую минуту и занимает место. Если выключено, он удаляется, а статистика живёт в памяти до перезапуска SplitPipe.")
+                }
                 LabeledContent {
                     Button("Сбросить", role: .destructive) { confirmResetStats = true }
                 } label: {
                     Text("Статистика трафика")
-                    Text("Хранится 30 дней в расширении")
+                    Text(model.settings.saveStats ? String(localized: "Хранится 30 дней в расширении")
+                         : String(localized: "Только в памяти, до перезапуска SplitPipe"))
                 }
             }
             Section {

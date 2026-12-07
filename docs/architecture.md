@@ -52,7 +52,7 @@ tech.splitpipe.proxy.systemextension (NETransparentProxyProvider, root, sandbox;
  ├─ OwnerResolver       audit token → pid, path, responsible app
  ├─ TCPRelay / UDPRelay  NWConnection ↔ flow, traffic counters
  ├─ network             NetworkState on route and interface events; binding changed — connections are dropped
- ├─ TrafficStats        statistics (5 min × 2 h, hour × 30 days), file in the extension container
+ ├─ TrafficStats        statistics (5 min × 2 h, hour × 30 days), file in the extension container; writing to disk can be turned off in Settings
  └─ messages: setConfig, status, probe, stun, abort, stats, resetStats
 
 tech.splitpipe.helper (LaunchDaemon from the app, root, no sandbox; dev.splitpipe.helper in development)

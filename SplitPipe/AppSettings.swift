@@ -27,6 +27,9 @@ struct AppSettings: Codable, Equatable {
     /// Уведомления: VPN отключился и приложения заблокированы, kill switch блокирует «Напрямую», прокси остановлен,
     /// временный маршрут закончился.
     var notifications = true
+    /// Писать статистику трафика на диск (`stats.json` в контейнере расширения). Выключено — она копится только
+    /// в памяти и пропадает при перезапуске SplitPipe.
+    var saveStats = true
     /// Новые приложения: `off`, `ask` или маршрут, который ставить сразу (`NewAppsMode`).
     var newApps = "off"
     /// Программы, которым можно открывать ссылки `splitpipe://` без подтверждения (bundle id).
@@ -50,6 +53,7 @@ struct AppSettings: Codable, Equatable {
         showMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showMenuBar) ?? d.showMenuBar
         showInDock = try c.decodeIfPresent(Bool.self, forKey: .showInDock) ?? d.showInDock
         notifications = try c.decodeIfPresent(Bool.self, forKey: .notifications) ?? d.notifications
+        saveStats = try c.decodeIfPresent(Bool.self, forKey: .saveStats) ?? d.saveStats
         newApps = try c.decodeIfPresent(String.self, forKey: .newApps) ?? d.newApps
         trustedURLSenders = try c.decodeIfPresent([String].self, forKey: .trustedURLSenders) ?? d.trustedURLSenders
     }
