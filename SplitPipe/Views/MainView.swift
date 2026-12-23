@@ -35,6 +35,7 @@ struct MainView: View {
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @State private var windowVisible = false
 
     var body: some View {
         Group {
@@ -59,10 +60,17 @@ struct MainView: View {
                 dismissWindow(id: "main")
             }
         }
+        .background {
+            WindowVisibility { windowVisible = $0 }
+                .frame(width: 0, height: 0)
+        }
     }
 
     private var main: some View {
-        NavigationSplitView {
+        let polling = windowVisible
+            ? StatusPollingKey(section: section, flows: flowScope(section), refreshID: model.statusRefreshID)
+            : nil
+        return NavigationSplitView {
             List(selection: $section) {
                 ForEach(SidebarSection.allCases) { s in
                     Label(s.title, systemImage: s.symbol)
@@ -77,12 +85,16 @@ struct MainView: View {
             case .apps: AppsView()
             case .routes: RoutesView()
             case .connections: ConnectionsView()
-            case .stats: StatsView()
-            case .history: HistoryView(history: model.history)
+            case .stats: StatsView(windowVisible: windowVisible)
+            case .history: HistoryView(history: model.history, windowVisible: windowVisible)
             case .diagnostics: DiagnosticsView()
             }
         }
         .frame(minWidth: 980, minHeight: 600)
+        .onChange(of: section) { previous, _ in
+            // The selection belongs to AppsView and disappears when we leave that section.
+            if previous == .apps && model.flowScope != .none { model.flowScope = .none }
+        }
         .onChange(of: model.requestedSection) { _, s in
             if let s { section = s; model.requestedSection = nil }
         }
@@ -93,13 +105,14 @@ struct MainView: View {
             if UserDefaults.standard.bool(forKey: "SPMenuPreview") { openWindow(id: "menu-preview") }
             #endif
         }
-        // Опрос перезапускается со сменой раздела: соединения нужного экрана — сразу. Долгий цикл в одной `.task`
-        // видел раздел, с которым запустился, и затирал ленту «Соединений» ответом без соединений.
-        .task(id: section) {
-            let scope = section
+        // Restart on section or selection changes so a late partial reply cannot clear the Connections feed.
+        .task(id: polling) {
+            // Keep checking rules, lists and VPN state while hidden, without requesting flows.
+            // Delay the first background poll to avoid a duplicate request when the window opens.
+            if polling == nil { try? await Task.sleep(for: .seconds(2)) }
             while !Task.isCancelled {
-                await model.pollStatus(flows: flowScope(scope))
-                try? await Task.sleep(for: .seconds(scope == .connections ? 1 : 2))
+                await model.pollStatus(flows: polling?.flows ?? .none, forDisplay: polling != nil)
+                try? await Task.sleep(for: .seconds(polling?.section == .connections ? 1 : 2))
             }
         }
     }
@@ -122,6 +135,12 @@ struct MainView: View {
         case .diagnostics: model.diagnostics.filter { $0.level == .fail || $0.level == .warn }.count
         }
     }
+}
+
+private struct StatusPollingKey: Equatable {
+    let section: SidebarSection
+    let flows: StatusParts.Flows
+    let refreshID: Int
 }
 
 enum OverallStatus {

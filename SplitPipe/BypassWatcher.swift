@@ -32,7 +32,12 @@ extension AppModel {
                 let conns = SocketScanner.connections(of: pid, udp: false)
                 if !conns.isEmpty { found[app, default: []].formUnion(conns) }
             }
-            let result = found.mapValues { Array($0).sorted { $0.display < $1.display } }
+            let result = found.mapValues { Array($0).sorted { lhs, rhs in
+                if lhs.display != rhs.display { return lhs.display < rhs.display }
+                if lhs.local != rhs.local { return lhs.local < rhs.local }
+                if lhs.localPort != rhs.localPort { return lhs.localPort < rhs.localPort }
+                return lhs.udp == false && rhs.udp
+            } }
             await MainActor.run { self.applyBypass(result) }
         }
     }
@@ -55,13 +60,13 @@ extension AppModel {
         }
         let alive = Set(found.values.joined())
         bypassSince = bypassSince.filter { alive.contains($0.key) }
-        bypassing = found
+        if found != bypassing { bypassing = found }
     }
 
     /// После включения и смены правила помощник как раз сбрасывает старые соединения — не тревожим зря.
     func quietBypassWatch(for seconds: TimeInterval = 30) {
         bypassQuietUntil = Date().addingTimeInterval(seconds)
-        bypassing = [:]
+        if !bypassing.isEmpty { bypassing = [:] }
     }
 
     /// Строки «мимо SplitPipe» для ленты соединений.

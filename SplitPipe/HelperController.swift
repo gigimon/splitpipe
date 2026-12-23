@@ -58,8 +58,12 @@ final class HelperController: ObservableObject {
     }
 
     func refresh() async {
-        registration = service.status
-        guard registration == .enabled else { status = nil; return }
+        let current = service.status
+        if registration != current { registration = current }
+        guard registration == .enabled else {
+            if status != nil { status = nil }
+            return
+        }
         apply(await call { $0.status(reply: $1) })
         await restartIfOutdated()
     }
@@ -123,10 +127,12 @@ final class HelperController: ObservableObject {
     }
 
     private func apply(_ reply: (HelperStatus, HelperEvents)?) {
-        status = reply?.0
-        events = reply?.1 ?? HelperEvents()
+        let newStatus = reply?.0
+        let newEvents = reply?.1 ?? HelperEvents()
+        if status != newStatus { status = newStatus }
+        if events != newEvents { events = newEvents }
         // Помощник ответил — прошлая ошибка установки или связи больше не верна.
-        if reply != nil { lastError = nil }
+        if reply != nil, lastError != nil { lastError = nil }
     }
 
     private func call(_ body: @escaping (HelperProtocol, @escaping (Data?) -> Void) -> Void) async -> (HelperStatus, HelperEvents)? {

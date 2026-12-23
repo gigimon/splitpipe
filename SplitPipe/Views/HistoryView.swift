@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 struct HistoryView: View {
     @EnvironmentObject var model: AppModel
     @ObservedObject var history: EventLog
+    var windowVisible = true
     @AppStorage("historySource") private var source = "all"
     @AppStorage("historyProblems") private var problemsOnly = false
     @State private var search = ""
@@ -45,7 +46,8 @@ struct HistoryView: View {
                 .help("Сохранить историю в текстовый файл")
         }
         // Пока история открыта — свежие события расширения и помощника каждые 5 с.
-        .task {
+        .task(id: windowVisible) {
+            guard windowVisible else { return }
             while !Task.isCancelled {
                 await model.syncHistory()
                 try? await Task.sleep(for: .seconds(5))

@@ -57,8 +57,8 @@ struct AppsView: View {
             .frame(maxHeight: .infinity)
         }
         .onChange(of: selection, initial: true) { _, id in
-            model.flowScope = id.map { .app($0, limit: 8) } ?? .none
-            Task { await model.pollStatus(flows: model.flowScope) }
+            let scope = id.map { StatusParts.Flows.app($0, limit: 8) } ?? .none
+            if model.flowScope != scope { model.flowScope = scope }
         }
         .screen(title: "Приложения",
                 subtitle: String(localized: "\(model.rules.count) правил") + " · "
@@ -150,7 +150,7 @@ struct AppIcon: View {
     var size: CGFloat = 28
 
     var body: some View {
-        if let icon = app.icon {
+        if let icon = app.icon ?? app.fileIcon?.image {
             Image(nsImage: icon).resizable().interpolation(.high).frame(width: size, height: size)
         } else {
             Image(systemName: "app").resizable().foregroundStyle(.secondary).frame(width: size, height: size)

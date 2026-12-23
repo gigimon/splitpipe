@@ -10,7 +10,17 @@ struct AppEntry: Identifiable, Hashable {
     var name: String
     var icon: NSImage?
     var running: Bool
+    var fileIcon: FileIcon?
     var id: String { bundleID }
+
+    /// Copies of an entry share the first icon lookup. A catalog refresh creates new entries.
+    final class FileIcon: NSObject {
+        private let load: @MainActor () -> NSImage
+        @MainActor private(set) lazy var image = load()
+
+        init(_ load: @escaping @MainActor () -> NSImage) { self.load = load }
+    }
+
     /// Консольная программа с правилом по пути (`path:/usr/bin/curl`).
     var isProgram: Bool { ProgramRule.path(bundleID) != nil }
 }
@@ -139,8 +149,10 @@ final class AppModel: ObservableObject {
     nonisolated(unsafe) static weak var shared: AppModel?
     /// Открыть главное окно — из места без SwiftUI-окружения (щелчок по уведомлению). Ставит `MainView`.
     var openMainWindow: (() -> Void)?
-    /// Какие соединения нужны открытому экрану (`pollStatus`): ставят `MainView` и `AppsView`.
-    var flowScope: StatusParts.Flows = .none
+    /// The flows requested by the selected app's detail pane.
+    @Published var flowScope: StatusParts.Flows = .none
+    /// Let MainView refresh the active section without starting a second polling task.
+    @Published private(set) var statusRefreshID = 0
     /// Действует ли pf-правило помощника на прошлом опросе: изменилось — перепроверить kill switch.
     var lastAnchorEffective: Bool?
     /// utun на прошлом обновлении маршрутов (`utun5#31`): сменились — помощника спрашиваем о владельцах сразу.
@@ -328,7 +340,8 @@ final class AppModel: ObservableObject {
     func refreshApps() {
         let me = Bundle.main.bundleIdentifier
         var list: [String: AppEntry] = [:]
-        for app in NSWorkspace.shared.runningApplications where Self.isUserApp(app) {
+        let running = NSWorkspace.shared.runningApplications
+        for app in running where Self.isUserApp(app) {
             guard let id = app.bundleIdentifier, id != me else { continue }
             list[id] = AppEntry(bundleID: id, name: app.localizedName ?? id, icon: app.icon, running: true)
         }
@@ -338,20 +351,20 @@ final class AppModel: ObservableObject {
         }
         for (id, url) in installed where list[id] == nil && id != me {
             let name = url.map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? id
-            list[id] = AppEntry(bundleID: id, name: name,
-                                icon: url.map { NSWorkspace.shared.icon(forFile: $0.path) }, running: false)
+            let icon = url.map { url in AppEntry.FileIcon { NSWorkspace.shared.icon(forFile: url.path) } }
+            list[id] = AppEntry(bundleID: id, name: name, running: false, fileIcon: icon)
         }
         for id in rules.keys {
             guard let path = ProgramRule.path(id) else { continue }
-            list[id] = AppEntry(bundleID: id, name: (path as NSString).lastPathComponent,
-                                icon: NSWorkspace.shared.icon(forFile: path), running: false)
+            let icon = AppEntry.FileIcon { NSWorkspace.shared.icon(forFile: path) }
+            list[id] = AppEntry(bundleID: id, name: (path as NSString).lastPathComponent, running: false, fileIcon: icon)
         }
         // VPN-клиентам маршрут не выбрать: расширение их правила всё равно не применяет (REVIEW3, 4.9).
         for (id, url) in installed where list[id] != nil {
             let executable = url.flatMap { Bundle(url: $0)?.executablePath } ?? ""
             if VPNCatalog.isClient(path: executable, signingID: id) { list[id] = nil }
         }
-        for app in NSWorkspace.shared.runningApplications {
+        for app in running {
             guard let id = app.bundleIdentifier, list[id] != nil else { continue }
             if VPNCatalog.isClient(path: app.executableURL?.path ?? "", signingID: id) { list[id] = nil }
         }
@@ -734,7 +747,7 @@ final class AppModel: ObservableObject {
         var total = await resetBypassingConnections(of: [bundleID])
         if case .aborted(let n)? = await proxy.send(.abort(app: bundleID)) {
             total += n
-            await pollStatus(flows: flowScope)
+            statusRefreshID &+= 1
         }
         return total
     }
@@ -796,10 +809,11 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Опрос расширения для открытого экрана: соединения — только для «Соединений» (все) и панели деталей
-    /// приложения (его последние), правила — никогда (их сверяет диагностика полным статусом).
-    func pollStatus(flows: StatusParts.Flows = .all) async {
-        var reply = await proxy.send(.statusParts(StatusParts(rules: false, network: true, flows: flows)))
+    /// Keep rules, IP lists and VPN hints current while the window is hidden.
+    func pollStatus(flows: StatusParts.Flows = .all, forDisplay: Bool = true) async {
+        let parts = StatusParts(rules: false, network: true, flows: forDisplay ? flows : .none)
+        var reply = await proxy.send(.statusParts(parts))
+        guard !Task.isCancelled else { return }
         // Расширение старой версии (до замены) `statusParts` не знает.
         if case .error? = reply { reply = await proxy.send(.status) }
         // Опрос прежнего раздела отменён: его ответ (например, без соединений) не должен затереть ответ нового.
@@ -809,7 +823,7 @@ final class AppModel: ObservableObject {
         // Правила без них в ответе — прежние: пустые значили бы «в расширении правил нет».
         if s.rulesIncluded == false { s.rules = providerStatus?.rules ?? [:] }
         let listsDiffer = s.listHashes.map { have in ipListRules.contains { compiledLists[$0.id]?.hash != have[$0.id] } } ?? false
-        providerStatus = s
+        if s.shouldPublish(over: providerStatus, forDisplay: forDisplay) { providerStatus = s }
         if listsDiffer { Task { await pushIPLists() } }
     }
 
