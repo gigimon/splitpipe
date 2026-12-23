@@ -16,13 +16,13 @@ extension AppModel {
     func syncHistory() async {
         if proxy.status == .connected {
             let c = history.cursor(.proxy)
-            if case .events(let batch)? = await proxy.send(.events(after: c?.seq ?? 0, journal: c?.journal)) {
-                history.merge(batch, from: .proxy)
-            }
+            let reply = await proxy.send(.events(after: c?.seq ?? 0, journal: c?.journal))
+            guard !Task.isCancelled else { return }
+            if case .events(let batch)? = reply { history.merge(batch, from: .proxy) }
         }
         if helper.running {
             let c = history.cursor(.helper)
-            if let batch = await helper.events(after: c?.seq ?? 0, journal: c?.journal) {
+            if let batch = await helper.events(after: c?.seq ?? 0, journal: c?.journal), !Task.isCancelled {
                 history.merge(batch, from: .helper)
             }
         }

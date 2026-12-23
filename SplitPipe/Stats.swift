@@ -84,7 +84,9 @@ extension AppModel {
     /// а не root-процесса (REVIEW3, 5).
     func loadStats(_ period: StatsPeriod) async {
         let daily = period.bucket >= 86400
-        if case .stats(let rows)? = await proxy.send(.stats(from: period.from(), bucket: daily ? 3600 : period.bucket)) {
+        let reply = await proxy.send(.stats(from: period.from(), bucket: daily ? 3600 : period.bucket))
+        guard !Task.isCancelled else { return }
+        if case .stats(let rows)? = reply {
             statRows = daily ? Self.byLocalDay(rows) : rows
             statsAvailable = true
         } else {

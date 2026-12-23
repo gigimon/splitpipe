@@ -5,6 +5,7 @@ import SwiftUI
 struct StatsView: View {
     @EnvironmentObject var model: AppModel
     @AppStorage("statsPeriod") private var period: StatsPeriod = .today
+    var windowVisible = true
 
     var body: some View {
         let data = StatsSummary(rows: model.statRows, period: period, model: model)
@@ -22,7 +23,8 @@ struct StatsView: View {
         .screen(title: "Статистика", subtitle: String(localized: "Трафик через SplitPipe \(period.subtitle)")) {
             Segments(selection: $period, options: StatsPeriod.allCases.map { ($0, $0.title) })
         }
-        .task(id: period) {
+        .task(id: windowVisible ? period : nil) {
+            guard windowVisible else { return }
             while !Task.isCancelled {
                 await model.loadStats(period)
                 // Пока прокси поднимается, ответа нет — переспрашиваем чаще.

@@ -138,6 +138,7 @@ targets:
       - Shared
       # Pure app logic without `AppModel`.
       - path: SplitPipe/EventLog.swift
+      - path: SplitPipe/StatusPublication.swift
       - path: SplitPipe/URLCommand.swift
       - path: SplitPipe/TemporaryRouteTypes.swift
       - path: SplitPipeProxy/UDPSockets.swift
